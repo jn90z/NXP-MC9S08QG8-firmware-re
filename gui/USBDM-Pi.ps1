@@ -448,6 +448,6 @@ $securityLabel.SetBounds(16,430,814,24)
 $f.Controls.Add($securityLabel)
 $log.SetBounds(16,460,814,184)
 
-Log 'Ready. Original target: validated vendor read utility only; native read is experimental.'
+Log 'Ready. Start with USB driver status and Detect USB probe, with ALL target wires disconnected. Do not connect original targets until hardware qualification is complete.'
 [void]$f.ShowDialog()
 $f.Dispose()
