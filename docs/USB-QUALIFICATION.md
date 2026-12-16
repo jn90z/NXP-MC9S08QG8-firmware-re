@@ -18,7 +18,7 @@ This procedure tests the programmer only. Disconnect all target wires, including
 | MS OS string | Index 0xEE; vendor code 0x30 |
 | Power attributes | Self-powered, 500 mA declared |
 
-The firmware implements the Microsoft OS 1.0 compatible-ID request (0x30, index 4), advertising WINUSB. Host regression tests pass; actual automatic Windows driver binding remains unverified. Do not infer driver compatibility from VID/PID alone. Preserve the upstream identity and endpoint addresses during baseline testing; review authorization to use the assigned USB identity before distribution. Do not install arbitrary drivers or replace a working driver on a managed computer.
+The firmware implements the Microsoft OS 1.0 compatible-ID request (0x30, index 4), advertising WINUSB. Host regression tests pass; a physical bench test on one workstation subsequently observed a working WINUSB driver binding (see result below). Automatic binding on other workstations remains unverified. Do not infer driver compatibility from VID/PID alone. Preserve the upstream identity and endpoint addresses during baseline testing; review authorization to use the assigned USB identity before distribution. Do not install arbitrary drivers or replace a working driver on a managed computer.
 
 ## Install an experimental build
 
@@ -36,6 +36,26 @@ Get-PnpDevice -PresentOnly | Where-Object InstanceId -like '*VID_16D0&PID_0567*'
 ```
 
 Launch `powershell.exe -NoProfile -STA -File .\gui\USBDM-Pi.ps1` from the combined package. Click USB driver status first; this requires no vendor DLL. If approved local runtime DLLs are present, click Detect USB probe. Do not open any target utilities. Record Windows version, device status, driver provider/version, and enumeration results. Do not click program, erase, unlock or connect to target. If Windows shows a driver error, ask IT for an approved USBDM driver installation; do not bypass administrative policy.
+
+## First physical USB bench result (2026-12-16)
+
+Tested combined build: [`237ce0cce31cc2ddcdd4f6d5790ea160cc2bc445`](https://github.com/jn90z/NXP-MC9S08QG8-firmware-re/commit/237ce0cce31cc2ddcdd4f6d5790ea160cc2bc445), [CI run 49822846474](https://github.com/jn90z/NXP-MC9S08QG8-firmware-re/actions/runs/49822846474).
+
+Operator-reported results on a Windows PowerShell 5.1 workstation, using the combined package and locally acquired vendor runtime:
+
+| Check | Observed result |
+| --- | --- |
+| Pinned runtime download, extraction and DLL hash verification | Passed |
+| Interactive GUI launch | Passed |
+| Native enumeration | 1 probe |
+| Native DLL version | 0x40C01 (4.12.1) |
+| Windows device name | USBDM ARM-SWD for OpenSDAv2.1 |
+| Windows device status / class | OK / USBDevice |
+| Driver service | WINUSB |
+
+The operator reported successful local runtime acquisition without a full vendor installation or administrative intervention. The bench session was at the USB-only stage; no target operation was reported. No customer data, private paths, or raw logs are retained here.
+
+**Status: initial physical USB enumeration passed on one workstation; Gate 1 is not fully closed.** Reconnect/re-enumeration consistency, actual hardware ID, firmware hash confirmation, and target-free probe capability/version requests remain to be recorded. Driver installation history and Windows build were not independently established. A DLL version is not a Pico firmware version. No BDM electrical, target attachment, security, flash-read or programming test has passed yet.
 
 ## Pass criteria
 
