@@ -1,6 +1,6 @@
 # HCS08 Firmware Utility
 
-Version 0.1.0 — experimental, hardware validation pending.
+Version 0.2.0 — experimental, hardware validation pending.
 
 Generic Windows PowerShell 5.1 WinForms frontend for authorized HCS08 firmware preservation and replacement programming using installed USBDM 4.12 utilities. Currently restricted to MC9S08QG8 (8 KiB, E000–FFFF).
 
@@ -42,3 +42,24 @@ The synthetic self-test checks BIN-to-S19 normalization without hardware. Window
 - [NXP MC9S08QG8 datasheet](https://www.nxp.com/docs/en/data-sheet/MC9S08QG8.pdf)
 - [USBDM flash programmer CLI](https://usbdm.sourceforge.io/USBDM_V4.12/USBDM_FlashProgrammers/html/index.html)
 - [USBDM downloads](https://sourceforge.net/projects/usbdm/files/)
+
+## Hardware
+
+| Item | Link | Notes |
+| --- | --- | --- |
+| USBDM JS16 HCS08 probe | [eBay option 1](https://www.ebay.com/itm/227275223531), [option 2](https://www.ebay.com/itm/173869657516) | Budget candidate; verify clone firmware, cable pinout and external target voltage support. |
+| Four-pin 1.27 mm pogo clip | [Vimdrones](https://shop.vimdrones.com/products/vimdrones-programming-clip) | Only if target pad pitch matches. |
+| Six-pin 2.54 mm pogo clip | [Adafruit 5433](https://www.adafruit.com/product/5433) | Use only if pitch and unused contact clearance match. |
+| Adjustable pitch fixture options | [Marketplace fixture](https://www.walmart.com/ip/15132066391) | Select actual measured pitch and number of contacts. |
+| Commercial alternative | [PEmicro Multilink Universal](https://www.pemicro.com/products/product_viewDetails.cfm?product_id=15320180) | Separate vendor software/backend; not supported by this USBDM GUI. |
+| USBDM software and drivers | [Downloads](https://sourceforge.net/projects/usbdm/files/) | Install matching Windows architecture; USB driver setup may require admin. |
+
+The standard HCS08 six-pin connector generally uses pin 1 BKGD, pin 2 GND, pin 4 RESET, pin 6 target VDD. Confirm against the exact probe documentation. No assumptions about a particular target pad order. Measure external target VDD and disable physical probe power jumpers before connecting. USB UART, UPDI and ordinary SWD probes are not interchangeable with HCS08 BDM.
+
+## Native diagnostics (v0.2.0 experimental)
+
+Select the installed USBDM 4.12 native library using Browse. Match the DLL architecture to Windows PowerShell (32-bit or 64-bit). Keep its installed dependencies available. Detect USB probe enumerates devices without opening the target. Native read (test) requires exactly one probe, external power confirmation and an explicit warning acknowledgement. It attempts a normal attach and reads 128-byte chunks from E000–FFFF. It stops at the first error, rejects uniform images and non-unsecured security bytes, and saves a candidate BIN only after the full read succeeds. Repeat and compare with a separately obtained vendor-tool dump. There is no automatic reset, security bypass, erase or target-memory write in the native adapter. Some targets require a special-mode reset to attach; this version intentionally stops rather than attempting recovery. Probe enumeration does not identify the MCU. The security byte check is not an independent hardware security-status test.
+
+Native read, DLL loading and hardware operations are not yet validated on Windows or physical hardware. Test on a sacrificial target first. Continue using the established vendor Memory Dump workflow for irreplaceable original targets until qualification. Replacement programming remains a separate experimental vendor CLI workflow.
+
+API references: [USBDM API header](https://usbdm.sourceforge.io/USBDM_V4.12/USBDM_JS16/html/_u_s_b_d_m___a_p_i_8h_source.html), [USBDM API example](https://usbdm.sourceforge.io/USBDM_V4.12/USBDM_JS16/html/usbdm_programming.html).
