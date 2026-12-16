@@ -1,0 +1,6 @@
+*
+!/.gitignore
+!/README.md
+!/HCS08-Gui.ps1
+!/tests/
+!/tests/*.ps1
