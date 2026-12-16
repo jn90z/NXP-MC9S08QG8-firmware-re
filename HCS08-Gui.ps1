@@ -54,6 +54,17 @@ function Hash([byte[]]$Bytes){
     $h=[Security.Cryptography.SHA256]::Create()
     try{return ([BitConverter]::ToString($h.ComputeHash($Bytes))).Replace('-','')}finally{$h.Dispose()}
 }
+# Pure security classifier: a transport failure is never evidence of security.
+# QG4 and QG8 share the 12-bit family identifier; confirm package marking separately.
+function Get-Qg8SecurityState($First,$Second){
+    if(!$First.TransportOk -or !$Second.TransportOk){return 'UNKNOWN'}
+    $id1=(($First.SDIDH -band 15) -shl 8) -bor $First.SDIDL
+    $id2=(($Second.SDIDH -band 15) -shl 8) -bor $Second.SDIDL
+    if($id1 -ne 9 -or $id2 -ne 9 -or $First.FOPT -ne $Second.FOPT -or
+       $First.FPROT -ne $Second.FPROT -or ($First.FOPT -band 0x3C)){return 'UNKNOWN'}
+    if(($First.FOPT -band 3) -eq 2){return 'UNSECURED'}
+    return 'SECURED'
+}
 if($SelfTest){
     $p=Join-Path ([IO.Path]::GetTempPath()) (([guid]::NewGuid().ToString())+'.s19')
     try{
@@ -61,6 +72,18 @@ if($SelfTest){
         for($i=0;$i -lt 8192;$i++){$b[$i]=[byte]($i%251)}
         Write-S19 $b $p
         if((Hash (Read-Image $p)) -ne (Hash $b)){throw 'Round-trip failed'}
+        # Exercise every FOPT value, plus transport and identity failures.
+        $sample=@{TransportOk=$true;SDIDH=0;SDIDL=9;FOPT=2;FPROT=255}
+        for($i=0;$i -lt 256;$i++){
+            $sample.FOPT=$i
+            $expected=if($i -band 0x3C){'UNKNOWN'}elseif(($i -band 3) -eq 2){'UNSECURED'}else{'SECURED'}
+            if((Get-Qg8SecurityState $sample $sample) -ne $expected){throw "FOPT classifier failure: $i"}
+        }
+        $sample.FOPT=2
+        $other=$sample.Clone();$other.TransportOk=$false
+        if((Get-Qg8SecurityState $sample $other) -ne 'UNKNOWN'){throw 'Transport failure classification'}
+        $other=$sample.Clone();$other.SDIDL=0
+        if((Get-Qg8SecurityState $sample $other) -ne 'UNKNOWN'){throw 'Identity failure classification'}
         'Self-test passed'
     }finally{Remove-Item -LiteralPath $p -Force -ErrorAction SilentlyContinue}
     return
@@ -227,11 +250,35 @@ function Check-Native([int]$Code,[string]$Operation){
         throw "$Operation failed ($Code): $detail. No erase or unlock attempted."
     }
 }
-function Invoke-Native([switch]$Read){
+# Read each diagnostic register explicitly; never invoke a flash algorithm
+# or request automatic recovery on a failed security check.
+function Read-NativeSecuritySample {
+    $sample=@{TransportOk=$false;SDIDH=0;SDIDL=0;FOPT=0;FPROT=0}
+    foreach($reg in @(@{Name='SDIDH';Address=0x1806},@{Name='SDIDL';Address=0x1807},
+                     @{Name='FOPT';Address=0x1821},@{Name='FPROT';Address=0x1824})){
+        $data=New-Object byte[] 1
+        Check-Native ([Hcs08Native]::USBDM_ReadMemory(1,1,$reg.Address,$data)) ("Read "+$reg.Name)
+        $sample[$reg.Name]=$data[0]
+    }
+    $sample.TransportOk=$true
+    return $sample
+}
+function Invoke-SecurityPreflight {
+    $securityLabel.Text='Security: UNKNOWN'
+    $a=Read-NativeSecuritySample
+    $b=Read-NativeSecuritySample
+    $state=Get-Qg8SecurityState $a $b
+    $id=(($a.SDIDH -band 15) -shl 8) -bor $a.SDIDL
+    $protection=if($state -eq 'UNKNOWN'){'UNKNOWN'}elseif($a.FPROT -band 1){'No block protection'}else{'Block protection enabled'}
+    $securityLabel.Text="Security: $state | Flash: $protection"
+    Log ('Security {0}; ID 0x{1:X3}; FOPT 0x{2:X2}/0x{3:X2}; FPROT 0x{4:X2}/0x{5:X2}' -f $state,$id,$a.FOPT,$b.FOPT,$a.FPROT,$b.FPROT)
+    return $state
+}
+function Invoke-Native([switch]$Read,[switch]$Security){
     Initialize-Native
     $ver=[Hcs08Native]::USBDM_DLLVersion()
     if (($ver -shr 8) -ne 0x040C){throw ('Unsupported USBDM API version 0x{0:X}; expected 4.12.x' -f $ver)}
-    if($Read -and !$ack.Checked){throw 'Confirm external target power and wiring first.'}
+    if(($Read -or $Security) -and !$ack.Checked){throw 'Confirm external target power and wiring first.'}
     $f.Enabled=$false
     $initialized=$false;$opened=$false
     try{
@@ -240,7 +287,8 @@ function Invoke-Native([switch]$Read){
         [uint32]$count=0
         Check-Native ([Hcs08Native]::USBDM_FindDevices([ref]$count)) 'Enumerate probes'
         Log "Native USB probe count: $count (DLL version 0x$($ver.ToString('X')))"
-        if(!$Read){return}
+        if(!$Read -and !$Security){return}
+        $securityLabel.Text='Security: UNKNOWN'
         if($count -ne 1){throw 'Connect exactly one USBDM probe.'}
         Check-Native ([Hcs08Native]::USBDM_Open(0)) 'Open probe'
         $opened=$true
@@ -248,6 +296,9 @@ function Invoke-Native([switch]$Read){
         Check-Native ([Hcs08Native]::USBDM_SetTargetType(1)) 'Select HCS08'
         # No automatic reset, power cycle or recovery. Stop on failed attach.
         Check-Native ([Hcs08Native]::USBDM_Connect()) 'Attach'
+        $state=Invoke-SecurityPreflight
+        if($Security){return}
+        if($state -ne 'UNSECURED'){throw "Security $state; flash read refused."}
         $b=New-Object byte[] 8192
         for($offset=0;$offset -lt 8192;$offset+=128){
             $chunk=New-Object byte[] 128
@@ -256,6 +307,7 @@ function Invoke-Native([switch]$Read){
         }
         if(@($b | Where-Object {$_ -ne 255}).Count -eq 0 -or @($b | Where-Object {$_ -ne 0}).Count -eq 0){throw 'Uniform read rejected.'}
         if(($b[0x1FBF] -band 3) -ne 2){throw 'Security byte not unsecured; refusing to accept dump.'}
+        if((Invoke-SecurityPreflight) -ne 'UNSECURED'){throw 'Post-read security check failed; no image saved.'}
         $p=Join-Path $work ('read-'+[guid]::NewGuid().ToString()+'.bin')
         [IO.File]::WriteAllBytes($p,$b)
         $image.Text=$p
@@ -273,7 +325,14 @@ Button 'Detect USB probe' 16 394 190 {Invoke-Native}
 Button 'Native read (test)' 215 394 190 {
     if([Windows.Forms.MessageBox]::Show('Experimental: use a sacrificial target first. Debug attach can halt execution. No erase or automatic reset. Continue?','Native read','YesNo','Warning') -eq 'Yes'){Invoke-Native -Read}
 }
-Button 'Hardware guide' 414 394 190 {Start-Process 'https://github.com/jn90z/NXP-MC9S08QG8-firmware-re#hardware'}
+Button 'Detect MCU security' 414 394 190 {
+    if([Windows.Forms.MessageBox]::Show('Experimental native attach. Use an expendable target first. Continue?','Security detection','YesNo','Warning') -eq 'Yes'){Invoke-Native -Security}
+}
+$securityLabel=New-Object Windows.Forms.Label
+$securityLabel.Text='Security: UNKNOWN'
+$securityLabel.SetBounds(16,430,814,24)
+$f.Controls.Add($securityLabel)
+$log.SetBounds(16,460,814,184)
 
 Log 'Ready. Original target: validated vendor read utility only; native read is experimental.'
 [void]$f.ShowDialog()
