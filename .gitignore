@@ -1,6 +1,18 @@
-*
-!/.gitignore
-!/README.md
-!/HCS08-Gui.ps1
-!/tests/
-!/tests/*.ps1
+build/
+.vscode/
+
+# Local firmware images, logs and generated binaries (never commit customer data).
+*.bin
+*.hex
+*.s19
+*.srec
+*.mot
+*.log
+*.uf2
+*.elf
+*.dll
+*.exe
+*.zip
+__pycache__/
+/gui/local/
+/gui/output/
