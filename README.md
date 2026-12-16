@@ -63,3 +63,21 @@ Select the installed USBDM 4.12 native library using Browse. Match the DLL archi
 Native read, DLL loading and hardware operations are not yet validated on Windows or physical hardware. Test on a sacrificial target first. Continue using the established vendor Memory Dump workflow for irreplaceable original targets until qualification. Replacement programming remains a separate experimental vendor CLI workflow.
 
 API references: [USBDM API header](https://usbdm.sourceforge.io/USBDM_V4.12/USBDM_JS16/html/_u_s_b_d_m___a_p_i_8h_source.html), [USBDM API example](https://usbdm.sourceforge.io/USBDM_V4.12/USBDM_JS16/html/usbdm_programming.html).
+
+
+## Pico backend investigation
+
+The preferred candidate is [USBDM-Pi](https://github.com/lorenzobartolini00/USBDM-Pi), an RP2040 HCS08 implementation with PIO timing and TinyUSB, described in the author's [engineering thesis](https://tesi.univpm.it/retrieve/773aeca7-c970-417d-8f44-a2dfbd4a3523/Tesi.pdf). The upstream config.h selects GP15 for BKGD and advertises HCS08 BDM capability. It is not a generic UART adapter. No standalone RESET pin or target power control is established by that configuration. Do not use the earlier proposed GP2/GP3 assignments with upstream firmware.
+
+The repository does not visibly provide a license or release binaries. Do not redistribute or modify upstream code publicly without clarifying permission. Inspect and build upstream locally subject to its terms; no upstream code is vendored here. The alternative [Arduino Mega project](https://github.com/mztulip/hcs08_bdm_programmer) is BSD-2-Clause and reports testing on MC9S08SG8, not QG8.
+
+Qualification sequence:
+1. Review upstream command handlers and electrical interface; confirm license and reproducible SDK build.
+2. Flash programmer UF2 to a Pico with BOOTSEL, leaving all target wires disconnected.
+3. Verify USB enumeration and compatibility with installed USBDM software; do not assume identical USB descriptors imply complete API compatibility.
+4. Measure target VDD and qualify bidirectional BKGD interface, including contention, voltage levels and reset behavior, using a sacrificial MCU and oscilloscope.
+5. Verify non-destructive attach and read on an unsecured test MCU; compare two complete dumps to a known reference.
+6. Only after qualification use an original authorized target; stop on security errors, never erase or unsecure it.
+7. Test replacement programming separately.
+
+No customer firmware, photos, board details, logs, or local machine paths belong in Git. No Pico binary has been built or hardware tested as part of this investigation.
