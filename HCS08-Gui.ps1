@@ -71,8 +71,8 @@ Add-Type -AssemblyName System.Drawing
 $work=Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'HCS08-Gui'
 [void][IO.Directory]::CreateDirectory($work)
 $f=New-Object Windows.Forms.Form
-$f.Text='HCS08 Firmware Utility v0.1.0'
-$f.ClientSize=New-Object Drawing.Size(850,560)
+$f.Text='HCS08 Firmware Utility v0.2.0'
+$f.ClientSize=New-Object Drawing.Size(850,660)
 $f.StartPosition='CenterScreen'
 $f.FormBorderStyle='FixedDialog'
 $f.MaximizeBox=$false
@@ -129,7 +129,7 @@ $replacement.Text='Replacement target ONLY; original physically disconnected.'
 $replacement.SetBounds(16,226,820,24);$f.Controls.Add($replacement)
 $log=New-Object Windows.Forms.TextBox
 $log.Multiline=$true;$log.ReadOnly=$true;$log.ScrollBars='Vertical'
-$log.SetBounds(16,340,814,204);$f.Controls.Add($log)
+$log.SetBounds(16,440,814,204);$f.Controls.Add($log)
 function Log($t){$log.AppendText(("{0:HH:mm:ss} {1}" -f (Get-Date),$t)+[Environment]::NewLine)}
 function Check-Tool($p){
     if(!(Test-Path -LiteralPath $p -PathType Leaf) -or [IO.Path]::GetExtension($p) -ne '.exe'){throw 'Select installed executable'}
@@ -188,6 +188,93 @@ Button 'Save local log' 215 300 190 {
     [IO.File]::WriteAllText($p,$log.Text);Log 'Log saved locally.'
 }
 Button 'Open local folder' 414 300 190 {Start-Process explorer.exe -ArgumentList ('"'+$work+'"')}
-Log 'Ready. Original target: read utility only.'
+
+# Native diagnostics use only documented USBDM API calls. No target-memory
+# write, erase, unsecure or clock-trim API is exposed by this adapter.
+function Initialize-Native {
+    $p=[IO.Path]::GetFullPath($dll.Text)
+    if (!(Test-Path -LiteralPath $p -PathType Leaf) -or [IO.Path]::GetExtension($p) -ne '.dll'){throw 'Select the installed USBDM native DLL.'}
+    if ('Hcs08Native' -as [type]) {
+        if ($script:loadedDll -ne $p){throw 'Restart the GUI to change native DLL.'}
+        return
+    }
+    # Absolute DLL path; matching PowerShell and DLL architecture required.
+    $escaped=$p.Replace('"','""')
+    $source=@"
+using System;
+using System.Runtime.InteropServices;
+public static class Hcs08Native {
+    const string Library = @"$escaped";
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern uint USBDM_DLLVersion();
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern int USBDM_Init();
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern int USBDM_Exit();
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern int USBDM_FindDevices(out uint count);
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern int USBDM_Open(byte index);
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern int USBDM_Close();
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern int USBDM_SetTargetVdd(int mode);
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern int USBDM_SetTargetType(int target);
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern int USBDM_Connect();
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern int USBDM_ReadMemory(uint space, uint count, uint address, [Out] byte[] data);
+    [DllImport(Library, CallingConvention=CallingConvention.StdCall)] public static extern IntPtr USBDM_GetErrorString(int code);
+}
+"@
+    Add-Type -TypeDefinition $source
+    $script:loadedDll=$p
+}
+function Check-Native([int]$Code,[string]$Operation){
+    if($Code -ne 0){
+        $detail=[Runtime.InteropServices.Marshal]::PtrToStringAnsi([Hcs08Native]::USBDM_GetErrorString($Code))
+        throw "$Operation failed ($Code): $detail. No erase or unlock attempted."
+    }
+}
+function Invoke-Native([switch]$Read){
+    Initialize-Native
+    $ver=[Hcs08Native]::USBDM_DLLVersion()
+    if (($ver -shr 8) -ne 0x040C){throw ('Unsupported USBDM API version 0x{0:X}; expected 4.12.x' -f $ver)}
+    if($Read -and !$ack.Checked){throw 'Confirm external target power and wiring first.'}
+    $f.Enabled=$false
+    $initialized=$false;$opened=$false
+    try{
+        Check-Native ([Hcs08Native]::USBDM_Init()) 'Initialize'
+        $initialized=$true
+        [uint32]$count=0
+        Check-Native ([Hcs08Native]::USBDM_FindDevices([ref]$count)) 'Enumerate probes'
+        Log "Native USB probe count: $count (DLL version 0x$($ver.ToString('X')))"
+        if(!$Read){return}
+        if($count -ne 1){throw 'Connect exactly one USBDM probe.'}
+        Check-Native ([Hcs08Native]::USBDM_Open(0)) 'Open probe'
+        $opened=$true
+        Check-Native ([Hcs08Native]::USBDM_SetTargetVdd(0)) 'Disable probe power'
+        Check-Native ([Hcs08Native]::USBDM_SetTargetType(1)) 'Select HCS08'
+        # No automatic reset, power cycle or recovery. Stop on failed attach.
+        Check-Native ([Hcs08Native]::USBDM_Connect()) 'Attach'
+        $b=New-Object byte[] 8192
+        for($offset=0;$offset -lt 8192;$offset+=128){
+            $chunk=New-Object byte[] 128
+            Check-Native ([Hcs08Native]::USBDM_ReadMemory(1,128,(0xE000+$offset),$chunk)) ('Read 0x{0:X4}' -f (0xE000+$offset))
+            [Array]::Copy($chunk,0,$b,$offset,128)
+        }
+        if(@($b | Where-Object {$_ -ne 255}).Count -eq 0 -or @($b | Where-Object {$_ -ne 0}).Count -eq 0){throw 'Uniform read rejected.'}
+        if(($b[0x1FBF] -band 3) -ne 2){throw 'Security byte not unsecured; refusing to accept dump.'}
+        $p=Join-Path $work ('read-'+[guid]::NewGuid().ToString()+'.bin')
+        [IO.File]::WriteAllBytes($p,$b)
+        $image.Text=$p
+        Log "Native read candidate saved locally; SHA256 $(Hash $b). Repeat independently."
+    }finally{
+        if($opened){$rc=[Hcs08Native]::USBDM_Close();if($rc -ne 0){Log "Close returned $rc"}}
+        if($initialized){$rc=[Hcs08Native]::USBDM_Exit();if($rc -ne 0){Log "Exit returned $rc"}}
+        $f.Enabled=$true
+    }
+}
+Label 'Native USBDM 4.12 DLL (experimental; match process architecture)' 16 340
+$dll=Field 16 362 690
+Button 'Browse' 720 358 110 {Browse $dll 'USBDM DLL|*.dll'}
+Button 'Detect USB probe' 16 394 190 {Invoke-Native}
+Button 'Native read (test)' 215 394 190 {
+    if([Windows.Forms.MessageBox]::Show('Experimental: use a sacrificial target first. Debug attach can halt execution. No erase or automatic reset. Continue?','Native read','YesNo','Warning') -eq 'Yes'){Invoke-Native -Read}
+}
+Button 'Hardware guide' 414 394 190 {Start-Process 'https://github.com/jn90z/NXP-MC9S08QG8-firmware-re#hardware'}
+
+Log 'Ready. Original target: validated vendor read utility only; native read is experimental.'
 [void]$f.ShowDialog()
 $f.Dispose()
