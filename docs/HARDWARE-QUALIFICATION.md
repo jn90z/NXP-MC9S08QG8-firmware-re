@@ -1,6 +1,6 @@
 # Hardware qualification gates
 
-Status: NOT RUN. Successful CI does not qualify electrical signaling. Use the exact firmware commit and record every result locally.
+Status: Gate 1 partially completed (initial physical USB enumeration passed); Gates 2–5 NOT RUN. Successful CI and initial USB detection do not qualify electrical signaling. Use the exact firmware commit and record every result locally.
 
 ## Gate 1 — no target
 
