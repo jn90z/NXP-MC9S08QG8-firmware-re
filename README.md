@@ -8,7 +8,7 @@ Credit to [Lorenzo Bartolini](https://github.com/lorenzobartolini00/USBDM-Pi) fo
 
 ## Status
 
-Experimental preservation firmware. The previous repository passed five host regression suites, ARM compilation, Windows self-tests and combined packaging. Both architectures passed target-free native API qualification using five vendor DLLs each. [Previous native qualification](https://github.com/jn90z/USBDM-Pi/actions/runs/49738532871). New repository CI: [Actions](https://github.com/jn90z/NXP-MC9S08QG8-firmware-re/actions). Physical USB driver binding and target communication remain unqualified. Do not connect irreplaceable targets. The USB protocol is vendor-specific, not a serial COM port.
+Experimental preservation firmware. The previous repository passed five host regression suites, ARM compilation, Windows self-tests and combined packaging. Both architectures passed target-free native API qualification using five vendor DLLs each. [Previous native qualification](https://github.com/jn90z/USBDM-Pi/actions/runs/49738532871). New repository CI: [Actions](https://github.com/jn90z/NXP-MC9S08QG8-firmware-re/actions). An initial physical USB bench test of commit `237ce0c` on 2026-12-16 reported WINUSB device status OK and one native probe using DLL 0x40C01. See the [bench result and remaining USB checks](docs/USB-QUALIFICATION.md#first-physical-usb-bench-result-2026-12-16). Reconnect/capability checks, BDM electrical qualification and target communication remain pending. Do not connect irreplaceable targets. The USB protocol is vendor-specific, not a serial COM port.
 
 ## Repository layout
 
@@ -53,7 +53,7 @@ The default firmware restricts host commands and memory addresses. The QG8 flash
 2. [Electrical and expendable-target qualification](docs/HARDWARE-QUALIFICATION.md)
 3. [Security detection and backup acceptance](docs/SECURITY-DETECTION.md)
 
-The [PowerShell GUI](gui/README.md) is now maintained in this repository alongside the firmware. It includes experimental security reporting. Its hardware-free Windows self-tests pass; native DLL initialization and target-free enumeration passed on both x86 and x64 in the previous repository. Interactive GUI and hardware execution remain unverified.
+The [PowerShell GUI](gui/README.md) is now maintained in this repository alongside the firmware. It includes experimental security reporting. Its hardware-free Windows self-tests pass; native DLL initialization and target-free enumeration passed on both x86 and x64 in the previous repository. Interactive GUI launch and physical USB enumeration have now been observed on one workstation; target operation remains unverified.
 
 Run from the repository root with `powershell.exe -NoProfile -STA -File .\gui\USBDM-Pi.ps1`. The hardware-free self-test uses `powershell.exe -NoProfile -File .\gui\USBDM-Pi.ps1 -SelfTest`. Both firmware and Windows CI workflows are maintained here.
 
