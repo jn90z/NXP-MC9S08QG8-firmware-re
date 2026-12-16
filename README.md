@@ -1,14 +1,14 @@
 # USBDM-Pi
 
-RP2040-based USB background debug interface for Freescale/NXP HCS08 targets. This fork preserves the original implementation and develops a reproducible, maintainable programmer on a separate branch.
+RP2040-based USB background debug interface for Freescale/NXP HCS08 targets. This independently maintained repository consolidates the programmer firmware, Windows GUI, native runtime tooling and qualification tests.
 
-Original project: https://github.com/lorenzobartolini00/USBDM-Pi
+## Origins and acknowledgments
+
+Credit to [Lorenzo Bartolini](https://github.com/lorenzobartolini00/USBDM-Pi) for the original RP2040 USBDM implementation. The subsequent modernization adds bounded USB/BDM transport, preservation enforcement, native Windows integration, automated tests and portable packaging. The complete development snapshot was migrated from [jn90z/USBDM-Pi](https://github.com/jn90z/USBDM-Pi) at commit `6f64ba3a1557eb08099e22a41c33330b58af8e35` with all 45 file hashes verified. Original provenance and licensing notices remain intact.
 
 ## Status
 
-Experimental preservation firmware. Build #39 (commit `5aaa779`) passed all four host regression suites, ARM compilation and artifact packaging. Windows driver binding, native host integration and electrical target communication remain unqualified. Do not connect irreplaceable targets. The USB protocol is vendor-specific, not a serial COM port.
-
-[Verified build #39](https://github.com/jn90z/USBDM-Pi/actions/runs/49730096467) is suitable for target-free USB testing only. Artifacts are retained for seven days.
+Experimental preservation firmware. The previous repository passed five host regression suites, ARM compilation, Windows self-tests and combined packaging. Both architectures passed target-free native API qualification using five vendor DLLs each. [Previous native qualification](https://github.com/jn90z/USBDM-Pi/actions/runs/49738532871). New repository CI: [Actions](https://github.com/jn90z/NXP-MC9S08QG8-firmware-re/actions). Physical USB driver binding and target communication remain unqualified. Do not connect irreplaceable targets. The USB protocol is vendor-specific, not a serial COM port.
 
 ## Repository layout
 
@@ -41,7 +41,7 @@ See [BUILD.md](BUILD.md) for the pinned baseline SDK and local build commands. L
 
 ## Combined experimental package
 
-The Pico build workflow now includes Windows GUI validation and a packaging job that depends on both successful builds. Download the combined artifact from a successful workflow run after checking the commit and package SHA256SUMS.txt. It includes the UF2, PowerShell script, documentation and build provenance; vendor DLLs and drivers must be obtained separately. Artifacts expire after seven days. This is not a production release.
+The Pico build workflow now includes Windows GUI validation and a packaging job that depends on both successful builds. Download the combined artifact from a successful workflow run after checking the commit and package SHA256SUMS.txt. It includes the UF2, PowerShell script, documentation and build provenance; the combined artifact includes pinned runtime acquisition tools. A separate CI job assembles and validates the DLL-bundled ZIP without publicly publishing vendor DLLs until the distribution gate is resolved. Windows driver binding is separate. Artifacts expire after seven days. This is not a production release.
 
 ## Preservation mode
 
@@ -53,13 +53,13 @@ The default firmware restricts host commands and memory addresses. The QG8 flash
 2. [Electrical and expendable-target qualification](docs/HARDWARE-QUALIFICATION.md)
 3. [Security detection and backup acceptance](docs/SECURITY-DETECTION.md)
 
-The [PowerShell GUI](gui/README.md) is now maintained in this repository alongside the firmware. It includes experimental security reporting. Its hardware-free Windows self-tests pass; native DLL ABI, interactive GUI and hardware execution remain unverified.
+The [PowerShell GUI](gui/README.md) is now maintained in this repository alongside the firmware. It includes experimental security reporting. Its hardware-free Windows self-tests pass; native DLL initialization and target-free enumeration passed on both x86 and x64 in the previous repository. Interactive GUI and hardware execution remain unverified.
 
 Run from the repository root with `powershell.exe -NoProfile -STA -File .\gui\USBDM-Pi.ps1`. The hardware-free self-test uses `powershell.exe -NoProfile -File .\gui\USBDM-Pi.ps1 -SelfTest`. Both firmware and Windows CI workflows are maintained here.
 
 ## Development and documentation
 
-Main is preserved; archive/upstream-original records the original snapshot. Work takes place on feature/modernization. Explain timing assumptions, units, ownership, buffer limits, error propagation and hardware side effects in comments; use Doxygen-style interfaces where appropriate. Retain existing copyright notices and attribution. Keep each functional change reviewable and report test coverage honestly.
+The destination main branch retains the original GUI history. Work takes place on feature/modernization. The previous repository retains the complete modernization history and upstream archive; do not delete it before preserving that history. Explain timing assumptions, units, ownership, buffer limits, error propagation and hardware side effects in comments; use Doxygen-style interfaces where appropriate. Retain existing copyright notices and attribution. Keep each functional change reviewable and report test coverage honestly.
 
 Never commit customer firmware, board images, private paths or logs. Do not erase or unsecure original devices. Validate programming separately on expendable replacement hardware.
 
