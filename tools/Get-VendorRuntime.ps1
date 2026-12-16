@@ -19,7 +19,11 @@ try {
     if (!$Installer) {
         $Installer = Join-Path $temporary 'vendor.msi'
         Write-Host 'Downloading pinned official USBDM installer...'
-        Invoke-WebRequest -UseBasicParsing -Uri $manifest.source -OutFile $Installer
+        # Use the same HTTPS redirect-aware downloader proven in vendor CI.
+        # Never accept a mirror error page in place of the MSI.
+        $curl = Get-Command curl.exe -ErrorAction Stop
+        & $curl.Source --fail --location --retry 2 --max-time 300 --proto '=https' --output $Installer $manifest.source
+        if ($LASTEXITCODE -ne 0) { throw "Vendor download failed: $LASTEXITCODE" }
     }
     $Installer = (Resolve-Path -LiteralPath $Installer).ProviderPath
     if ((Get-FileHash -LiteralPath $Installer -Algorithm SHA256).Hash -ne $manifest.installerSha256) {
